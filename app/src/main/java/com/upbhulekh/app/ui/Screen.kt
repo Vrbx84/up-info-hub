@@ -38,6 +38,7 @@ sealed class Screen {
     data class Ifsc(val initialQuery: String = "") : Screen()
     object UpPolice : Screen()
     object Ecourts : Screen()
+    object VoterRoll : Screen()
     object Ncert : Screen()
     object StampDuty : Screen()
     object Glossary : Screen()
@@ -152,6 +153,7 @@ object ScreenStackSerializer {
                 }
                 is Screen.UpPolice -> o.put("t", "up_police")
                 is Screen.Ecourts -> o.put("t", "ecourts")
+                is Screen.VoterRoll -> o.put("t", "voter_roll")
                 is Screen.Ncert -> o.put("t", "ncert")
                 is Screen.StampDuty -> o.put("t", "stamp_duty")
                 is Screen.Glossary -> o.put("t", "glossary")
@@ -232,6 +234,7 @@ object ScreenStackSerializer {
                     "ifsc" -> Screen.Ifsc(o.optString("q", ""))
                     "up_police" -> Screen.UpPolice
                     "ecourts" -> Screen.Ecourts
+                    "voter_roll" -> Screen.VoterRoll
                     "ncert" -> Screen.Ncert
                     "stamp_duty" -> Screen.StampDuty
                     "glossary" -> Screen.Glossary
