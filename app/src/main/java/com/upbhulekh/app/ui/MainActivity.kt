@@ -264,6 +264,11 @@ class MainActivity : ComponentActivity() {
                             onBack = { pop() },
                             onOpenWeb = { title, url -> openWebOrCustomTab(title, url) }
                         )
+                        is Screen.VoterRoll -> VoterRollScreen(
+                            onBack = { pop() },
+                            onOpenWeb = { title, url -> openWebOrCustomTab(title, url) },
+                            onOpenPdf = { title, uri -> push(Screen.PdfViewer(title, uri.toString())) }
+                        )
                         is Screen.Ncert -> NcertScreen(
                             onBack = { pop() },
                             onOpenWeb = { title, url -> openWebOrCustomTab(title, url) },

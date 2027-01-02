@@ -280,8 +280,8 @@ internal fun HomeScreen(
                     HomeItem("UP बिजली बिल (UPPCL)", "बिजली बिल देखें और भुगतान करें", PortalMode.WEB) {
                         Screen.Web("UP बिजली बिल (UPPCL)", "https://uppcl.org/")
                     },
-                    HomeItem("वोटर पोर्टल (ECI)", "मतदाता सूची, EPIC व फॉर्म स्थिति", PortalMode.CUSTOM_TAB) {
-                        Screen.Web("वोटर पोर्टल (ECI)", "https://voters.eci.gov.in/")
+                    HomeItem("वोटर लिस्ट / मतदाता सूची", "नेटिव फॉर्म, कैप्चा व PDF डाउनलोड (ECI)", PortalMode.NATIVE) {
+                        Screen.VoterRoll
                     },
                     HomeItem("जनसुनवाई (वेब पोर्टल)", "ऑनलाइन शिकायत व निस्तारण", PortalMode.WEB) {
                         Screen.Web("जनसुनवाई / IGRS", "https://jansunwai.up.nic.in/")

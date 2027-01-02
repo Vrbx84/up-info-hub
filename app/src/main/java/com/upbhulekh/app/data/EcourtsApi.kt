@@ -26,8 +26,8 @@ class EcourtsCaptchaException(message: String) : Exception(message)
  *       X-Requested-With: XMLHttpRequest
  *       Origin: https://services.ecourts.gov.in
  *       Referer: https://services.ecourts.gov.in/ecourtindia_v6/
- *       delimeter: hd4rfsf4
- *       P7df4rf: hd4rfsf4
+ *       delimeter: <extracted from components.js>
+ *       <dynamic key from components.js>: <extracted value>
  *     -> returns JSON { div_captcha, app_token } (must rotate app_token on EVERY response!).
  *  3. GET  /vendor/securimage/securimage_show.php?<hash> pinned to the same cookie jar.
  *  4. POST /?p=cnr_status/searchByCNR/ with cino, fcaptcha_code, ajax_req=true, rotated app_token
@@ -36,16 +36,35 @@ class EcourtsCaptchaException(message: String) : Exception(message)
 object EcourtsApi {
     const val BASE_URL = "https://services.ecourts.gov.in/ecourtindia_v6/"
     private const val ORIGIN = "https://services.ecourts.gov.in"
-    private const val DELIMETER = "hd4rfsf4"
+    private const val DEFAULT_DELIMETER_KEY = "Fvcnvvvg46"
+    private const val DEFAULT_DELIMETER_VAL = "ljfghui45"
     private const val UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
     fun normalizeCnr(input: String): String =
         input.uppercase().replace(Regex("[^A-Z0-9]"), "")
 
+    internal fun extractComponentsJsPath(html: String): String? =
+        Regex("""src\s*=\s*["']([^"']*components\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
+            .find(html)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+
+    internal fun extractDelimeterHeader(js: String): Pair<String, String>? {
+        val valMatch = Regex("""(?:var|let|const)\s+delimeter\s*=\s*["']([^"']+)["']""")
+            .find(js)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return null
+        val keyMatch = Regex("""["']([A-Za-z0-9_]+)["']\s*:\s*delimeter""")
+            .findAll(js)
+            .map { it.groupValues[1].trim() }
+            .firstOrNull { it.isNotEmpty() && !it.equals("delimeter", ignoreCase = true) }
+            ?: return null
+        return keyMatch to valMatch
+    }
+
     class Session {
         private val cookies = mutableListOf<Cookie>()
         @Volatile private var appToken: String = ""
+        @Volatile private var delimeterKey: String = DEFAULT_DELIMETER_KEY
+        @Volatile private var delimeterVal: String = DEFAULT_DELIMETER_VAL
 
         private val client = SharedHttp.client(
             connectTimeoutSec = 15,
@@ -89,8 +108,8 @@ object EcourtsApi {
                 .header("X-Requested-With", "XMLHttpRequest")
                 .header("Origin", ORIGIN)
                 .header("Referer", BASE_URL)
-                .header("delimeter", DELIMETER)
-                .header("P7df4rf", DELIMETER)
+                .header("delimeter", delimeterVal)
+                .header(delimeterKey, delimeterVal)
                 .build()
             client.newCall(req).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
@@ -128,7 +147,32 @@ object EcourtsApi {
             }
         }
 
-        /** Opens home/index for SERVICES_SESSID + initial token, then fetches captcha. */
+        private fun refreshDelimeterHeaderFromHome(html: String) {
+            val compPath = extractComponentsJsPath(html) ?: return
+            val compUrl = when {
+                compPath.startsWith("http://") || compPath.startsWith("https://") -> compPath
+                compPath.startsWith("/") -> "$ORIGIN$compPath"
+                else -> "$BASE_URL${compPath.removePrefix("./")}"
+            }
+            if (!compUrl.startsWith(ORIGIN)) return
+            runCatching {
+                val jsReq = Request.Builder()
+                    .url(compUrl)
+                    .header("User-Agent", UA)
+                    .header("Referer", BASE_URL)
+                    .build()
+                client.newCall(jsReq).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    val js = resp.body?.string().orEmpty()
+                    extractDelimeterHeader(js)?.let { (k, v) ->
+                        delimeterKey = k
+                        delimeterVal = v
+                    }
+                }
+            }
+        }
+
+        /** Opens home/index for SERVICES_SESSID, initial token & live AJAX header, then fetches captcha. */
         suspend fun startAndLoadCaptcha(): ByteArray = withContext(Dispatchers.IO) {
             synchronized(cookies) { cookies.clear() }
             appToken = ""
@@ -145,7 +189,20 @@ object EcourtsApi {
             if (appToken.isEmpty()) {
                 throw IllegalStateException("पोर्टल से सेशन टोकन नहीं मिला। वेबसाइट खोलें।")
             }
-            refreshCaptcha()
+            refreshDelimeterHeaderFromHome(html)
+            // Primary path: call casestatus/getCaptcha using freshly extracted headers.
+            // Fallback path: if getCaptcha rejects, use the captcha image URL already embedded on home/index.
+            try {
+                refreshCaptcha()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (extractCaptchaPath(html) != null) {
+                    downloadCaptchaFromDiv(html)
+                } else {
+                    throw e
+                }
+            }
         }
 
         suspend fun refreshCaptcha(): ByteArray = withContext(Dispatchers.IO) {

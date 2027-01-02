@@ -75,10 +75,16 @@ fun EcourtsScreen(
             error = null
             captchaText = ""
             try {
-                captchaBytes = if (freshSession) {
+                captchaBytes = if (freshSession || captchaBytes == null) {
                     session.startAndLoadCaptcha()
                 } else {
-                    session.refreshCaptcha()
+                    try {
+                        session.refreshCaptcha()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        session.startAndLoadCaptcha()
+                    }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -123,7 +129,7 @@ fun EcourtsScreen(
                         imageBytes = captchaBytes,
                         value = captchaText,
                         onValueChange = { captchaText = it.take(8) },
-                        onRefresh = { loadCaptcha(freshSession = false) }
+                        onRefresh = { loadCaptcha(freshSession = captchaBytes == null) }
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
