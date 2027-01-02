@@ -215,7 +215,7 @@ object VarasatApi {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
-                emptyList()
+                emptyList<VarasatGata>()
             }
         }
         val warisDeferred = async {
@@ -241,7 +241,7 @@ object VarasatApi {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
-                emptyList()
+                emptyList<VarasatWaris>()
             }
         }
         VarasatFullDetail(
